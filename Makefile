@@ -1,34 +1,49 @@
-APP_NAME = threefingers
-SCHEME = threefingers
-CONFIG = Release
-BUILD_DIR = $(shell xcodebuild -scheme $(SCHEME) -configuration $(CONFIG) -showBuildSettings | awk '/CONFIGURATION_BUILD_DIR/ {print $$3; exit}')
+APP_NAME   = threefingers
+SRC        = threefingers/main.c
 OUTPUT_DIR = ./dist
+BIN        = $(OUTPUT_DIR)/$(APP_NAME)
 
-package: build copy-framework wrap-launcher
-	@echo "✅ Done! Portable CLI tool is ready in $(OUTPUT_DIR)/"
+CC         = clang
+ARCHS     ?= -arch arm64 -arch x86_64
+MIN_MACOS  = 13.0
 
-copy-framework: build
-	@echo "📦 Locating OpenMultitouchSupportXCF.xcframework..."
-	@FRAMEWORK_PATH=$$(find ~/Library/Developer/Xcode/DerivedData -type d -name "OpenMultitouchSupportXCF.xcframework" | head -n 1); \
-	if [ -z "$$FRAMEWORK_PATH" ]; then \
-		echo "❌ Could not locate OpenMultitouchSupportXCF.xcframework. Ensure it's downloaded via Xcode."; exit 1; \
-	fi; \
-	echo "✅ Found: $$FRAMEWORK_PATH"; \
-	cp -R "$$FRAMEWORK_PATH" $(OUTPUT_DIR)/
+CFLAGS     = -std=c11 -Os -flto -Wall -Wextra -Werror \
+             -fvisibility=hidden -fdata-sections -ffunction-sections \
+             -mmacosx-version-min=$(MIN_MACOS) $(ARCHS)
+LDFLAGS    = -Wl,-dead_strip \
+             -framework CoreFoundation \
+             -framework CoreGraphics \
+             -framework ApplicationServices \
+             -framework IOKit
+
+.PHONY: all build native package install clean
+
+all: build
 
 build:
-	@echo "🔨 Building $(APP_NAME)..."
-	xcodebuild -scheme $(SCHEME) -configuration $(CONFIG)
+	@echo "🔨 Building universal $(APP_NAME) (arm64 + x86_64)..."
 	@mkdir -p $(OUTPUT_DIR)
-	@cp "$(BUILD_DIR)/$(APP_NAME)" $(OUTPUT_DIR)/
+	$(CC) $(CFLAGS) $(SRC) -o $(BIN) $(LDFLAGS)
+	strip -x $(BIN)
+	@echo "✅ Built $(BIN) ($$(stat -f%z $(BIN)) bytes)"
 
-wrap-launcher: build
-	@echo "🚀 Creating launcher script..."
-	@echo '#!/bin/bash' > $(OUTPUT_DIR)/$(APP_NAME).sh
-	@echo 'DIR="$$(cd "$$(dirname "$$0")" && pwd)"' >> $(OUTPUT_DIR)/$(APP_NAME).sh
-	@echo 'export DYLD_FRAMEWORK_PATH="$$DIR/OpenMultitouchSupportXCF.xcframework/macos-arm64_x86_64"' >> $(OUTPUT_DIR)/$(APP_NAME).sh
-	@echo '"$$DIR/$(APP_NAME)" "$$@"' >> $(OUTPUT_DIR)/$(APP_NAME).sh
-	@chmod +x $(OUTPUT_DIR)/$(APP_NAME).sh
+native:
+	@echo "🔨 Building native $(APP_NAME)..."
+	@mkdir -p $(OUTPUT_DIR)
+	$(CC) -std=c11 -Os -flto -Wall -Wextra -Werror \
+	      -fvisibility=hidden -fdata-sections -ffunction-sections \
+	      -mmacosx-version-min=$(MIN_MACOS) \
+	      $(SRC) -o $(BIN) $(LDFLAGS)
+	strip -x $(BIN)
+	@echo "✅ Built $(BIN) ($$(stat -f%z $(BIN)) bytes)"
+
+package: build
+	@echo "✅ Standalone universal binary is ready in $(OUTPUT_DIR)/$(APP_NAME)"
+
+install: build
+	install -d /usr/local/bin
+	install -m 0755 $(BIN) /usr/local/bin/$(APP_NAME)
+	@echo "✅ Installed to /usr/local/bin/$(APP_NAME)"
 
 clean:
-	rm -rf $(OUTPUT_DIR)
+	rm -rf $(OUTPUT_DIR) ./dist-brew

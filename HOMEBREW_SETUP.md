@@ -5,7 +5,7 @@ This guide will help you set up Homebrew distribution for ThreeFingers.
 ## 📋 Prerequisites
 
 1. ✅ GitHub repository for ThreeFingers
-2. ✅ Release tarball created (`threefingers-v1.0.0.tar.gz`)
+2. ✅ Release tarball created (`threefingers-v2.0.0.tar.gz`)
 3. ✅ Homebrew formula ready (`threefingers.rb`)
 
 ## 🚀 Step 1: Create GitHub Release
@@ -82,7 +82,7 @@ brew services start threefingers
 
 Your Homebrew formula includes:
 
-✅ **Automatic Framework Installation**: Bundles OpenMultitouchSupportXCF.xcframework  
+✅ **Standalone Universal Binary**: Single zero-dependency binary (`arm64` + `x86_64`), no bundled framework or wrapper script  
 ✅ **Service Integration**: `brew services start/stop/restart threefingers`  
 ✅ **Post-install Instructions**: Guides users through setup  
 ✅ **Proper Testing**: Validates installation works  

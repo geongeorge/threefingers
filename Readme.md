@@ -1,13 +1,15 @@
 # ThreeFingers
 
-A macOS CLI tool that detects 3-finger trackpad gestures and generates middle-click events.
+An ultra-lightweight, zero-dependency macOS daemon (written in pure C) that turns **3-finger trackpad taps and physical clicks** into middle-click events, with multi-signal palm rejection.
 
 ## ✨ Features
 
 - **3-finger tap** → Middle click
-- **Background service** - Runs automatically at startup
-- **Easy setup** - Guided Accessibility permissions
-- **Universal binary** - Works on Intel and Apple Silicon Macs
+- **3-finger physical click** → Middle click & **middle-click drag** (suppresses the stray left-click)
+- **Built-in palm rejection** — Filters palms and resting thumbs using contact ellipse size, edge/corner zones, finger landing synchrony, 3-finger cluster geometry, swipe/movement guards, and typing suppression
+- **Ultra-lightweight** — Single ~50 KB universal binary (`arm64` + `x86_64`), ~1–2 MB RAM, 0% idle CPU, zero external frameworks, zero heap allocations per touch frame
+- **Sleep/wake & hot-plug resilient** — Automatically recovers after sleep and when connecting/disconnecting an external Magic Trackpad
+- **Background service** — Runs silently at startup via Homebrew services
 
 ## 🚀 Installation
 
@@ -18,31 +20,38 @@ brew tap geongeorge/tap
 # Install threefingers
 brew install threefingers
 
-# Grant permissions (follow the prompts)
+# Grant Accessibility permissions (follow the prompts)
 threefingers setup
 
-# Start the service
+# Start the background service
 brew services start threefingers
-# If already started
+# Or restart if already running
 brew services restart threefingers
+```
+
+### Build from source (requires only Xcode Command Line Tools)
+
+```bash
+make build
+./dist/threefingers --verbose
 ```
 
 ## 📖 Usage
 
-- **Setup**: `threefingers setup` - Grant required Accessibility permissions
-- **Start**: `brew services start threefingers` - Run as background service
-- **Stop**: `brew services stop threefingers` - Stop the background service
-- **Manual**: `threefingers daemon` - Run in foreground (for testing)
+- `threefingers setup` — Interactive Accessibility permission setup
+- `threefingers` / `threefingers daemon` — Run the service (silent by default)
+- `threefingers --verbose` — Run in foreground with live touch & palm-rejection diagnostics
+- `threefingers --tap-only` — Only trigger on 3-finger tap
+- `threefingers --click-only` — Only trigger on 3-finger physical click
+- `threefingers --max-tap-ms 300` — Customize max 3-finger tap duration (default: `300` ms)
+- `threefingers --typing-guard-ms 180` — Suppress accidental palm taps right after typing (default: `180` ms, `0` to disable)
+- `threefingers --no-palm-reject` — Disable palm rejection filters
 
 ## 🔧 Requirements
 
-- macOS 13.0 or later
-- Accessibility permissions (granted during setup)
+- macOS 13.0 or later (Apple Silicon & Intel)
+- Accessibility permissions (granted via `threefingers setup`)
 
 ## 📝 License
 
-MIT License - see LICENSE file for details.
-
----
-
-*Made with ❤️ for Mac users who miss middle-click*
+MIT License
