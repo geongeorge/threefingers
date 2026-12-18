@@ -1,9 +1,9 @@
 class Threefingers < Formula
   desc "Ultra-lightweight 3-finger tap & click to middle click for macOS trackpads"
   homepage "https://github.com/geongeorge/threefingers"
-  url "https://github.com/geongeorge/threefingers/releases/download/v2.0.0/threefingers-v2.0.0.tar.gz"
-  sha256 "fe4bcf94e363b6b1ba2f4ab97c99f812d0a8bfdd145960d78cdb4b557f9fdfef"
-  version "2.0.0"
+  url "https://github.com/geongeorge/threefingers/releases/download/v2.0.1/threefingers-v2.0.1.tar.gz"
+  sha256 "28870b748849a75fc3b8521364bc9125c02372dd7ef7af25f307692c1c7bec8b"
+  version "2.0.1"
 
   depends_on :macos
 
@@ -25,6 +25,7 @@ class Threefingers < Formula
   service do
     run [opt_bin/"threefingers", "daemon"]
     keep_alive true
+    process_type :interactive
     require_root false
     log_path var/"log/threefingers.log"
     error_log_path var/"log/threefingers.error.log"

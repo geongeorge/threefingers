@@ -31,7 +31,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define APP_VERSION "2.0.0"
+#define APP_VERSION "2.0.1"
 
 /* --------------------------------------------------------------------------
  * Private MultitouchSupport.framework ABI (loaded dynamically via dlopen)
@@ -142,8 +142,8 @@ static Config g_cfg = {
     .max_release_spread_tap   = 0.12,
     .cooldown_sec             = 0.10,
     .typing_guard_sec         = 0.18,
-    .max_tap_disp             = 0.050f,
-    .max_centroid_disp        = 0.035f,
+    .max_tap_disp             = 0.065f,
+    .max_centroid_disp        = 0.042f,
     .max_cluster_dist         = 0.72f,
     .palm_major_axis_mm       = 24.0f,
     .palm_minor_axis_mm       = 18.0f,
@@ -1021,15 +1021,19 @@ static void print_help(void) {
     printf("  brew services restart threefingers\n");
 }
 
-static int run_setup(void) {
+static int run_setup(const char *argv0) {
+    char resolved[4096];
+    const char *bin_path = realpath(argv0, resolved) ? resolved : argv0;
+
     printf("ThreeFingers v%s Setup\n", APP_VERSION);
     printf("======================\n\n");
 
     if (check_accessibility(false)) {
-        printf("Accessibility permissions are already granted!\n\n");
-        printf("Next steps:\n");
-        printf("  • Run now: threefingers\n");
-        printf("  • Or start service: brew services start threefingers\n");
+        printf("Accessibility permissions are already granted for this terminal session.\n\n");
+        printf("For Homebrew background service (brew services start threefingers):\n");
+        printf("  • Start the service and macOS will prompt to enable 'threefingers' automatically.\n");
+        printf("  • Or manually add this binary in System Settings -> Privacy & Security -> Accessibility:\n");
+        printf("    %s\n", bin_path);
         return 0;
     }
 
@@ -1043,7 +1047,8 @@ static int run_setup(void) {
 
     printf("Steps to enable:\n");
     printf("  1. System Settings -> Privacy & Security -> Accessibility\n");
-    printf("  2. Click '+' -> Press Cmd+Shift+G -> /opt/homebrew/bin/threefingers\n");
+    printf("  2. Click '+' and add:\n");
+    printf("     %s\n", bin_path);
     printf("  3. Enable the toggle next to 'threefingers'\n\n");
     printf("Waiting up to 60s for permission (Ctrl+C to cancel)...\n");
     fflush(stdout);
@@ -1065,10 +1070,57 @@ static int run_setup(void) {
     return 1;
 }
 
-static int run_service(bool is_daemon) {
-    if (!check_accessibility(!is_daemon)) {
+static volatile sig_atomic_t g_wait_interrupted = 0;
+
+static void wait_signal_handler(int sig) {
+    (void)sig;
+    g_wait_interrupted = 1;
+}
+
+static bool wait_for_accessibility(bool is_daemon) {
+    if (check_accessibility(false)) {
+        return true;
+    }
+
+    /* Prompt once so macOS auto-registers THIS exact binary (especially under launchd/brew services) */
+    if (check_accessibility(true)) {
+        return true;
+    }
+
+    if (!is_daemon) {
         fprintf(stderr, "Error: Accessibility permissions required. Run 'threefingers setup'.\n");
-        return 1;
+        return false;
+    }
+
+    fprintf(stderr,
+            "Waiting for Accessibility permission (enable 'threefingers' in "
+            "System Settings -> Privacy & Security -> Accessibility)...\n");
+    fflush(stderr);
+
+    g_wait_interrupted = 0;
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = wait_signal_handler;
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGTERM, &sa, NULL);
+
+    while (!g_wait_interrupted) {
+        sleep(2);
+        if (g_wait_interrupted) {
+            return false;
+        }
+        if (check_accessibility(false)) {
+            fprintf(stderr, "Accessibility permission granted; starting ThreeFingers.\n");
+            fflush(stderr);
+            return true;
+        }
+    }
+    return false;
+}
+
+static int run_service(bool is_daemon) {
+    if (!wait_for_accessibility(is_daemon)) {
+        return g_wait_interrupted ? 0 : 1;
     }
 
     if (!load_multitouch_framework()) {
@@ -1175,7 +1227,7 @@ int main(int argc, char **argv) {
     }
 
     if (do_setup) {
-        return run_setup();
+        return run_setup(argv[0]);
     }
     return run_service(is_daemon);
 }
