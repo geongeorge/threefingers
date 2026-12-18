@@ -19,6 +19,8 @@
 #include <dispatch/dispatch.h>
 
 #include <dlfcn.h>
+#include <limits.h>
+#include <mach-o/dyld.h>
 #include <math.h>
 #include <os/lock.h>
 #include <signal.h>
@@ -31,7 +33,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define APP_VERSION "2.0.1"
+#define APP_VERSION "2.0.2"
 
 /* --------------------------------------------------------------------------
  * Private MultitouchSupport.framework ABI (loaded dynamically via dlopen)
@@ -1005,7 +1007,7 @@ static void print_help(void) {
     printf("  threefingers [command] [options]\n\n");
     printf("Commands:\n");
     printf("  (default), daemon, run   Run the background service\n");
-    printf("  setup                    Interactive Accessibility permission setup\n");
+    printf("  setup                    Show service instructions and check foreground access\n");
     printf("  --help, -h               Show this help\n");
     printf("  --version, -v            Show version\n\n");
     printf("Options:\n");
@@ -1021,19 +1023,26 @@ static void print_help(void) {
     printf("  brew services restart threefingers\n");
 }
 
-static int run_setup(const char *argv0) {
-    char resolved[4096];
-    const char *bin_path = realpath(argv0, resolved) ? resolved : argv0;
+static void print_service_permissions(FILE *out) {
+    char path[PATH_MAX];
+    uint32_t size = sizeof(path);
+    char *resolved = _NSGetExecutablePath(path, &size) == 0 ? realpath(path, NULL) : NULL;
+    fprintf(out,
+            "For Homebrew, enable threefingers in System Settings > Privacy & Security > Accessibility.\n"
+            "If the entry is stale, remove it with -, then use + and Cmd+Shift+G to add and enable:\n"
+            "  %s\n"
+            "Then run: brew services restart threefingers\n",
+            resolved ? resolved : "the installed threefingers executable");
+    free(resolved);
+}
 
+static int run_setup(void) {
     printf("ThreeFingers v%s Setup\n", APP_VERSION);
     printf("======================\n\n");
 
+    print_service_permissions(stdout);
     if (check_accessibility(false)) {
-        printf("Accessibility permissions are already granted for this terminal session.\n\n");
-        printf("For Homebrew background service (brew services start threefingers):\n");
-        printf("  • Start the service and macOS will prompt to enable 'threefingers' automatically.\n");
-        printf("  • Or manually add this binary in System Settings -> Privacy & Security -> Accessibility:\n");
-        printf("    %s\n", bin_path);
+        printf("\nAccessibility is granted for this terminal session.\n");
         return 0;
     }
 
@@ -1041,23 +1050,17 @@ static int run_setup(const char *argv0) {
     printf("Opening permission prompt...\n\n");
 
     if (check_accessibility(true)) {
-        printf("Permissions granted! ThreeFingers is ready.\n");
+        printf("Accessibility is granted for this terminal session.\n");
         return 0;
     }
 
-    printf("Steps to enable:\n");
-    printf("  1. System Settings -> Privacy & Security -> Accessibility\n");
-    printf("  2. Click '+' and add:\n");
-    printf("     %s\n", bin_path);
-    printf("  3. Enable the toggle next to 'threefingers'\n\n");
-    printf("Waiting up to 60s for permission (Ctrl+C to cancel)...\n");
+    printf("Waiting up to 60s for terminal permission (Ctrl+C to cancel)...\n");
     fflush(stdout);
 
     for (int i = 1; i <= 60; i++) {
         sleep(1);
         if (check_accessibility(false)) {
-            printf("\nPermissions granted successfully!\n");
-            printf("Start service with: brew services start threefingers\n");
+            printf("\nAccessibility is granted for this terminal session.\n");
             return 0;
         }
         if (i % 10 == 0) {
@@ -1066,7 +1069,7 @@ static int run_setup(const char *argv0) {
         }
     }
 
-    fprintf(stderr, "\nTimed out waiting for Accessibility permissions.\n");
+    fprintf(stderr, "\nTimed out waiting for terminal permission.\n");
     return 1;
 }
 
@@ -1092,9 +1095,8 @@ static bool wait_for_accessibility(bool is_daemon) {
         return false;
     }
 
-    fprintf(stderr,
-            "Waiting for Accessibility permission (enable 'threefingers' in "
-            "System Settings -> Privacy & Security -> Accessibility)...\n");
+    fprintf(stderr, "Waiting for Accessibility permission.\n");
+    print_service_permissions(stderr);
     fflush(stderr);
 
     g_wait_interrupted = 0;
@@ -1140,6 +1142,10 @@ static int run_service(bool is_daemon) {
 
     int count = start_multitouch_devices();
     setup_system_observers();
+    if (is_daemon) {
+        fprintf(stderr, "ThreeFingers v%s: Accessibility granted, %d multitouch device(s) attached.\n",
+                APP_VERSION, count);
+    }
 
     /* Async-signal-safe shutdown via GCD signal sources */
     signal(SIGINT, SIG_IGN);
@@ -1227,7 +1233,7 @@ int main(int argc, char **argv) {
     }
 
     if (do_setup) {
-        return run_setup(argv[0]);
+        return run_setup();
     }
     return run_service(is_daemon);
 }

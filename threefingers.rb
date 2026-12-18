@@ -1,9 +1,9 @@
 class Threefingers < Formula
   desc "Ultra-lightweight 3-finger tap & click to middle click for macOS trackpads"
   homepage "https://github.com/geongeorge/threefingers"
-  url "https://github.com/geongeorge/threefingers/releases/download/v2.0.1/threefingers-v2.0.1.tar.gz"
-  sha256 "28870b748849a75fc3b8521364bc9125c02372dd7ef7af25f307692c1c7bec8b"
-  version "2.0.1"
+  url "https://github.com/geongeorge/threefingers/releases/download/v2.0.2/threefingers-v2.0.2.tar.gz"
+  sha256 "0f01528cf000ba34bcd3ee86f3fd691116144ef09afbfeee26959c1781627da7"
+  version "2.0.2"
 
   depends_on :macos
 
@@ -11,15 +11,16 @@ class Threefingers < Formula
     bin.install "threefingers"
   end
 
-  def post_install
-    puts ""
-    puts "🎉 ThreeFingers installed successfully!"
-    puts ""
-    puts "🚀 Next steps:"
-    puts "1. Grant permissions: threefingers setup"
-    puts "2. Start/restart service: brew services restart threefingers"
-    puts ""
-    puts "💡 Supports both 3-finger tap and 3-finger physical click (+ middle-click drag)."
+  def caveats
+    <<~EOS
+      Start at login with brew services start threefingers
+      Enable threefingers in System Settings > Privacy & Security > Accessibility.
+      Then run brew services restart threefingers
+
+      If the entry is missing or stale after an upgrade, remove the old entry
+      and drag the file selected by this command into Accessibility.
+        open -R "#{bin}/threefingers"
+    EOS
   end
 
   service do
@@ -32,6 +33,7 @@ class Threefingers < Formula
   end
 
   test do
+    system "/usr/bin/codesign", "--verify", "--strict", "--all-architectures", bin/"threefingers"
     assert_match "ThreeFingers v#{version}", shell_output("#{bin}/threefingers --version")
     assert_match "3-finger tap & click to middle click", shell_output("#{bin}/threefingers --help")
   end

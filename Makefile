@@ -6,6 +6,7 @@ BIN        = $(OUTPUT_DIR)/$(APP_NAME)
 CC         = clang
 ARCHS     ?= -arch arm64 -arch x86_64
 MIN_MACOS  = 13.0
+SIGN_IDENTITY ?= -
 
 CFLAGS     = -std=c11 -Os -flto -Wall -Wextra -Werror \
              -fvisibility=hidden -fdata-sections -ffunction-sections \
@@ -20,21 +21,16 @@ LDFLAGS    = -Wl,-dead_strip \
 
 all: build
 
-build:
-	@echo "🔨 Building universal $(APP_NAME) (arm64 + x86_64)..."
+# Sign the final, stripped executable. The linker can leave the Intel slice
+# unsigned, which breaks Accessibility checks on the universal binary.
+native: ARCHS =
+build native:
+	@echo "🔨 Building $(APP_NAME) $(ARCHS)..."
 	@mkdir -p $(OUTPUT_DIR)
 	$(CC) $(CFLAGS) $(SRC) -o $(BIN) $(LDFLAGS)
 	strip -x $(BIN)
-	@echo "✅ Built $(BIN) ($$(stat -f%z $(BIN)) bytes)"
-
-native:
-	@echo "🔨 Building native $(APP_NAME)..."
-	@mkdir -p $(OUTPUT_DIR)
-	$(CC) -std=c11 -Os -flto -Wall -Wextra -Werror \
-	      -fvisibility=hidden -fdata-sections -ffunction-sections \
-	      -mmacosx-version-min=$(MIN_MACOS) \
-	      $(SRC) -o $(BIN) $(LDFLAGS)
-	strip -x $(BIN)
+	codesign --force --sign "$(SIGN_IDENTITY)" --identifier com.geongeorge.threefingers $(BIN)
+	codesign --verify --strict --all-architectures $(BIN)
 	@echo "✅ Built $(BIN) ($$(stat -f%z $(BIN)) bytes)"
 
 package: build

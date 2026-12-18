@@ -5,12 +5,18 @@
 
 set -e
 
-VERSION="${1:-2.0.0}"
+APP_VERSION=$(awk '/^#define APP_VERSION / { gsub(/"/, "", $3); print $3 }' threefingers/main.c)
+VERSION="${1:-$APP_VERSION}"
 
 if ! [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     echo "❌ Invalid version format: $VERSION"
     echo "💡 Use format: X.Y.Z (e.g., 2.0.0)"
     echo "📋 Usage: $0 [version]"
+    exit 1
+fi
+
+if [[ "$VERSION" != "$APP_VERSION" ]]; then
+    echo "Version $VERSION does not match APP_VERSION $APP_VERSION in threefingers/main.c" >&2
     exit 1
 fi
 
